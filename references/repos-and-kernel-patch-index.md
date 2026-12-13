@@ -10,7 +10,7 @@
 |---|---|
 | [PickaxeHit/linux-zhiyu](https://github.com/PickaxeHit/linux-zhiyu) | 主构建与 BSP 工程（DTS、initramfs、KeyMint、sensors、AudioReach 拓扑/UCM、NixOS/Arch/Void/Debian/Fedora 打包与 CI） |
 | [PickaxeHit/linux-kernel-zhiyu](https://github.com/PickaxeHit/linux-kernel-zhiyu) | TB378FC 主线内核源码树（7.3.7 / 7.4-rc6 + SM8750 板级补丁栈） |
-| [PickaxeHit/libcamera-zhiyu](https://github.com/PickaxeHit/libcamera-zhiyu) | `libcamera` 0.7 / 0.8 适配（SoftISP / `AfContrast` / `OV13B10` & `GC08A8` tuning / YUYV pack shader） |
+| [PickaxeHit/libcamera-zhiyu](https://github.com/PickaxeHit/libcamera-zhiyu) | `libcamera` 0.7 / 0.8 适配（IFE980 硬件 ISP（`ife980_isp` + `AE_BG` 3A + `ife980_tnr` FIR-TNR/YUYV + `ife980_jpeg` 硬件 MJPEG）及 SoftISP 兼容分支） |
 | [PickaxeHit/QSlotGuard](https://github.com/PickaxeHit/QSlotGuard) | Zig 编写的 UFS A/B 槽位与 Boot LUN 保护工具（`qsg`，musl 静态 initramfs + glibc 系统服务） |
 | [PickaxeHit/linux-zhiyu-rootfs-builder](https://github.com/PickaxeHit/linux-zhiyu-rootfs-builder) | 发行版 Rootfs 构建脚本（含 `install-fastrpc-units.sh` 等） |
 | [PickaxeHit/linux-zhiyu-pkgs](https://github.com/PickaxeHit/linux-zhiyu-pkgs) | 预编译 BSP 软件包仓库 |

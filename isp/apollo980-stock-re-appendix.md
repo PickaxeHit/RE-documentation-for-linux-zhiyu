@@ -1,6 +1,6 @@
-# 附录：TB378FC 原厂 Apollo980 静态反编译表与 `libcamera-zhiyu` 现状
+# 附录：TB378FC 原厂 Apollo980 静态反编译表与 `libcamera-zhiyu` 硬件 ISP 架构
 
-本附录整理自 `research-sm8750-isp` 的原厂二进制逆向记录（`notes/08-stock-apollo980-re.md`、`SOURCES.md`）以及 `libcamera-zhiyu` 的同步与适配报告，便于后续继续拓展未启用的 IFE980 模块（如 `GTM133`、`BHIST181`、`RCS10`）或衔接 `libcamera` 硬件 IPA。
+本附录整理自 `research-sm8750-isp` 的原厂二进制逆向记录（`notes/08-stock-apollo980-re.md`、`SOURCES.md`）以及 `PickaxeHit/libcamera-zhiyu` 的硬件 ISP 分支（`zhiyu-isp-0.7.2` / `zhiyu-isp-0.8.0` / `ife980-mainline`），便于后续继续拓展未启用的 IFE980 模块（如 `GTM133`、`BHIST181`、`RCS10`）以及将对焦统计切换至 `TFEHAF10` 硬件 CAF。
 
 ---
 
@@ -29,7 +29,7 @@
 | `CC131` | `0xca8a0` (`0x1ca8a0`) | `0x65f4`×1、`0x6460`×1、`0x6468`×10（`PackIQRegisterSetting = 0x1cab80`） | 已 100% 闭合，列主序 `[G, B, R]` |
 | `CST120` | `0xd1270` (`0x1d1270`) | `0x6ef4`×1、`0x6d60`×1、`0x6d68`×18（`PackIQRegisterSetting = 0x1d17c0`） | 已 100% 闭合，Q10 BT.601/709 |
 | `GLUT160` | `0xd9c50` (`0x1d9c50`) | `0x6cf4`×1、`0x6b58`×3；DMI `0x6b08` sel `1/2/3` 各 `0x100` B（`Pack = 0x1da200`） | 已 100% 闭合，10-bit base + signed delta |
-| `WB141` | `0xfbab0` (`0x1fbab0`) | `0xe1f4`×1、`0xe060`×1、`0xe068`×9（`Pack = 0x1fbd90`） | 仅作用于主全分辨率支路，FD 支路不经过 |
+| `WB141` | `0xfbab0` (`0x1fbab0`) | `0xe1f4`×1、`0xe060`×1、`0xe068`×9（`Pack = 0x1fbd90`） | 已在 pre-demosaic 路径验证并接入 |
 | `GTM133` | `0xea930` (`0x1ea930`) | `0x6658`×`0x107`；DMI `0x6608` sel `1` `0x800` B；动态更新 `0xeab90` 写 `0x6660`×1 | 候补高动态范围模块，待按需启用 |
 | `BHIST181` | `0xc8650` / `0xc8b00` | 按 path `0x22`/`0x20`/`0x1c` 写 `0x61f4`/`0x5df4`/`0x55f4`、`0x25` dwords 及 DMI `4×0x800` B 或 `1×0x1000` B | 直方图统计模块，待按需启用 |
 | `RCS10` | `0xf9c40` / `0xfa1c0` | 通过对象内保存的 path-dependent offset 选择目标写入 | 候选裁剪/缩放模块 |
@@ -45,16 +45,14 @@
 
 ---
 
-## 4. `libcamera-zhiyu` 适配现状（0.7.2 & 0.8.0）
+## 4. `libcamera-zhiyu` 硬件 ISP 架构（`zhiyu-isp-0.7.2` / `zhiyu-isp-0.8.0` / `ife980-mainline`）
 
-目前 `PickaxeHit/libcamera-zhiyu` 同时维护 `0.7`（`simple` IPA）与 `0.8`（`softisp` IPA）两套对齐分支，在保留 ABI/SONAME 完全兼容的前提下已落地以下板级相机适配：
+`PickaxeHit/libcamera-zhiyu` 在保留 `zhiyu-0.7.2` / `zhiyu-0.8.0` SoftISP 基线的同时，已在 `zhiyu-isp-0.7.2`（`c64ec24b`）、`zhiyu-isp-0.8.0`（`ffa25830`）与 `ife980-mainline`（`1572dad5`）分支上完整落地了基于 `simple` pipeline handler 的 **SM8750 IFE980 硬件 ISP + GPU 后处理 + 硬件 JPEG** 架构（并已集成至 `linux-zhiyu-isp` 的 `zhiyu-ife980-jpeg` 分支 `fafa8f5`）：
 
-- **VCM 镜头与对焦（`OV13B10` + `DW9807`）**：
-  - 统一由 `libipa AfContrast` 驱动，支持连续 AF（默认）、单次触发与手动 `LensPosition`，输出 AF 状态与 `FocusFoM`。
-  - 通过标准 `CameraSensor` media ancillary link（DTS `lens-focus`）绑定镜头，取代旧的同 I2C 总线猜测逻辑；`Simple` 仅在流活跃期间持有 VCM，停流释放、重开重新下发位置，避免空载发热。
-  - `OV13B10` 对焦参数：正常范围 `0..15`、默认 `2`、粗步 `1.0`、细步 `0.25`、`contrast_ratio = 0.95`、`skip_frames = 4`。
-- **曝光与帧率控制**：
-  - `OV13B10` 曝光余量 `8` 行、默认帧率 `15..30 fps`；`GC08A8` 曝光余量 `16` 行且跳过只读 `VBLANK` 写入。
-  - AWB 统计跳过饱和像素；支持 YUYV pack shader 单路径输出与 EGL 资源按工作线程顺序释放（修复停流/错误时的 buffer 泄漏）。
-- **向 IFE980 硬件 ISP 演进的衔接点**：
-  - Hans 的上游 CAMSS handler v3 补丁序列已在 `v0.8.0` 净基线上验证可编过；随着 `qcom-camss` 的 IFE980 FD NV12、`LSC502`、`ABF451`、`CC131`、`GLUT160`、`AE_BG` 与 `TFEHAF10` CAF 统计均已通过 `msm_vfe2_pix` V4L2 控制暴露，后续可直接将 `libcamera` 3A 闭环从 Software ISP 切换至纯硬件 IFE980 后端。
+| 核心源码模块 | 主要职责与已实现特性 |
+|---|---|
+| `src/libcamera/pipeline/simple/ife980_isp.{cpp,h}` | • 为前后摄分配独立 `IFE0/1/2` FD 管线，支持 13MP（`OV13B10`）/ 8MP（`GC08A8`）静态属性与 720p 默认流及 center-crop<br>• 读取硬件 `AE_BG` 统计（含 `d06b93c3` 修复的 packed pixel/sat count 解析）驱动 AE/AWB 与 50Hz 防频闪<br>• 实时控制 `LSC502`、pre-demosaic `WB141`、鲜艳 CCM、自适应 `GLUT160` GTM 及标准 V4L2/libcamera 控制<br>• 爬山法（hill-climb）`DW9807` VCM CDAF |
+| `src/libcamera/pipeline/simple/ife980_tnr.{cpp,h}` | • 基于 Adreno 830 GLES 的 **FIR-TNR** 时域降噪与边缘锐化<br>• GPU **YUYV** shader 输出（与硬件 `NV12` 并存，兼顾老 V4L2 客户端） |
+| `src/libcamera/pipeline/simple/ife980_jpeg.{cpp,h}` | • 对接 SM8750 硬件 JPEG 编码器（`qcom-jenc` v420），直接提供硬件加速的 **`MJPEG`** 输出 |
+
+- **后续唯一待切换项**：当前 `ife980_isp.cpp` 中的对焦采用输出帧爬山法 CDAF；随着内核 `qcom-camss` 已打通 `TFEHAF10` 硬件 CAF（`V4L2_CID_QCOM_IFE980_CAF_STATS` `0x00981908`），后续可将对焦焦点评价值直接切换为硬件 CAF 统计，彻底释放 CPU/GPU 对焦计算开销。
