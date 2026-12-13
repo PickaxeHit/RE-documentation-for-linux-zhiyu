@@ -47,3 +47,4 @@
 2. [IFE980 IQ 模块、DMI 双缓冲与 V4L2 控制规范](ife980-iq-and-dmi.md)
 3. [IFE980 硬件 3A 统计：AE_BG 与 TFEHAF10 CAF](ife980-3a-stats-ae-bg-and-caf.md)
 4. [SM8750 硬件 JPEG 编码器（qcom-jenc v420）](sm8750-hw-jpeg-encoder.md)
+5. [附录：原厂 Apollo980 反编译表与 libcamera-zhiyu 适配现状](apollo980-stock-re-appendix.md)

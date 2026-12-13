@@ -144,3 +144,14 @@ appid[0..63]           = SHA512(hash_input)
 - `libminkadaptor.a`、`libqcomtee.a`、`libqcbor.a`（来自 `minkipc` 源码树与生成的 CBO IDL 头文件）
 - `CListenerCBO.c`、`libtimeservice/atime.c`
 - `libcrypto.a`（OpenSSL SHA-512，用于 `secdiscardable` 派生 `appid`）
+
+---
+
+## 8. 内核 `fscrypt` / `dm-inlinecrypt` 互操作补丁要点
+
+在共享 `userdata` 分区上同时保证 Android 侧加密文件不被二次加密破坏，依赖内核补丁 `fscrypt: support Android wrapped-key metadata encryption interop`（`5cfedf233853`）：
+
+- **新增 opt-in `inlinecrypt-fbe` DM 目标**：保留原厂 `fscrypt` 上下文，并对已加密的普通文件数据跳过元数据层二次加密。
+- **跳过标记全链路传播**：该标记贯穿 `bio` 克隆（`block/bio.c`）与软件加密回退路径（`block/blk-crypto-fallback.c`），并在 F2FS 执行无密钥 GC（keyless GC）迁移原始密文块时保持不变。
+- **兼容旧策略与只读检查**：提供显式特权 `wrappedkey_v0` 标识符模式以兼容既有 Android 策略，且只读检查 F2FS 时不意外激活已禁用的 checkpoint。
+- **实机验证**：在 TB378FC 上通过 Android / Linux 双向读写往返、fs-verity 校验，以及在新 `userdata` 上无密钥 GC 迁移 `1022` 个数据块的完整性验证。
